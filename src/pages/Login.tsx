@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { platformAuthApi } from "@/lib/platform-api";
+import { BrandLogo } from "@/components/BrandLogo";
 
 const Login = () => {
   const navigate = useNavigate();
@@ -41,9 +42,8 @@ const Login = () => {
   return (
     <div className="min-h-screen flex items-center justify-center wellness-gradient p-4">
       <div className="w-full max-w-md space-y-8 animate-in fade-in duration-500">
-        <div className="text-center space-y-2">
-          <h1 className="text-4xl font-bold text-primary">DietVeda</h1>
-          <p className="text-muted-foreground italic">Balance begins with awareness</p>
+        <div className="flex justify-center">
+          <BrandLogo className="w-44" />
         </div>
 
         <div className="wellness-card space-y-6">
@@ -88,10 +88,16 @@ const Login = () => {
             </Button>
           </form>
 
-          <div className="text-center">
+          <div className="text-center space-y-2">
             <button className="text-sm text-muted-foreground hover:text-primary transition-colors">
               Forgot password?
             </button>
+            <p className="text-sm text-muted-foreground">
+              New doctor?{" "}
+              <Link to="/signup" className="text-primary hover:underline">
+                Create an account
+              </Link>
+            </p>
           </div>
         </div>
       </div>

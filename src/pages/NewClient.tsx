@@ -25,7 +25,7 @@ import {
   type PlatformQuizQuestion,
   type QuestionnaireSection,
 } from "@/lib/platform-api";
-import { AyurvedaAssessment } from "@/components/AyurvedaAssessment";
+import { DoshaQuizStep } from "@/components/DoshaQuizStep";
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -173,7 +173,10 @@ function buildAssessmentSnapshot(
       } : undefined,
       anthropometry: {
         bmi: bmi,
-        waist_circumference: waistCircumference,
+        waist_circumference:
+          waistCircumference && waistCircumference >= 20 && waistCircumference <= 55
+            ? Math.round(waistCircumference * 2.54 * 10) / 10
+            : waistCircumference,
       },
       medical_history: {
         conditions: diagnosedConditions.map(c => c.condition).filter(c => c),
@@ -286,6 +289,7 @@ const NewClient = () => {
 
   const [ayurvedaAnswers, setAyurvedaAnswers] = useState<Record<string, string | string[]>>({});
   const [ayurvedaSections, setAyurvedaSections] = useState<QuestionnaireSection[]>([]);
+  const [skipDoshaQuiz, setSkipDoshaQuiz] = useState(false);
 
   // Load Ayurveda assessment questionnaire
   useEffect(() => {
@@ -336,11 +340,23 @@ const NewClient = () => {
       case 2:
       case 3:
       case 4:
+        return true;
+
       case 5:
-        // Medical, Lifestyle, Goals, and Dietary steps are optional
+        if (!healthProfile.diet_type) {
+          toast({
+            title: "Validation Error",
+            description: "Please select a diet type before continuing.",
+            variant: "destructive",
+          });
+          return false;
+        }
         return true;
 
       case 6:
+        if (skipDoshaQuiz) {
+          return true;
+        }
         // Validate Ayurveda assessment - check if all questions in all sections are answered
         const allQuestionIds = ayurvedaSections.flatMap((section) => 
           section.questions.map((q) => q.id)
@@ -357,7 +373,7 @@ const NewClient = () => {
         if (missingAnswers.length > 0) {
           toast({
             title: "Validation Error",
-            description: `Please answer all Ayurveda assessment questions. ${missingAnswers.length} questions remaining.`,
+            description: `Please answer all Ayurveda assessment questions or skip the Dosha Quiz. ${missingAnswers.length} questions remaining.`,
             variant: "destructive",
           });
           return false;
@@ -424,7 +440,10 @@ const NewClient = () => {
         // Health profile
         height_cm: healthProfile.height,
         weight_kg: healthProfile.weight,
-        waist_circumference: waistCircumference,
+        waist_circumference:
+          waistCircumference && waistCircumference >= 20 && waistCircumference <= 55
+            ? Math.round(waistCircumference * 2.54 * 10) / 10
+            : waistCircumference,
         activity_level: healthProfile.activity_level,
         goals: healthProfile.goals,
         disease: healthProfile.disease,
@@ -461,7 +480,8 @@ const NewClient = () => {
         dietary_preferences: dietaryPreferencesList,
         food_preferences: foodPreferences,
         // Ayurveda assessment answers
-        ayurveda_assessment: ayurvedaAnswers,
+        ayurveda_skipped: skipDoshaQuiz,
+        ayurveda_assessment: skipDoshaQuiz ? {} : ayurvedaAnswers,
       };
 
       const intake = await platformIntakeApi.create({
@@ -493,14 +513,6 @@ const NewClient = () => {
   };
 
   const renderStepContent = () => {
-    if (loadingQuestions && currentStep === 6) {
-      return (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      );
-    }
-
     switch (currentStep) {
       case 1:
         return <BasicInfoStep clientData={clientData} setClientData={setClientData} waistCircumference={waistCircumference} setWaistCircumference={setWaistCircumference} healthProfile={healthProfile} setHealthProfile={setHealthProfile} />;
@@ -548,9 +560,21 @@ const NewClient = () => {
           setDietaryPreferencesList={setDietaryPreferencesList}
           foodPreferences={foodPreferences}
           setFoodPreferences={setFoodPreferences}
+          healthProfile={healthProfile}
+          setHealthProfile={setHealthProfile}
         />;
       case 6:
-        return <AyurvedaAssessment sections={ayurvedaSections} answers={ayurvedaAnswers} setAnswers={setAyurvedaAnswers} />;
+        return (
+          <DoshaQuizStep
+            sections={ayurvedaSections}
+            answers={ayurvedaAnswers}
+            setAnswers={setAyurvedaAnswers}
+            skipped={skipDoshaQuiz}
+            onSkip={() => setSkipDoshaQuiz(true)}
+            onResume={() => setSkipDoshaQuiz(false)}
+            loading={loadingQuestions}
+          />
+        );
       default:
         return null;
     }
@@ -1939,6 +1963,7 @@ const LifestyleStep = ({
             <SelectItem value="desk_job">Desk Job</SelectItem>
             <SelectItem value="field_work">Field Work</SelectItem>
             <SelectItem value="shift_work">Shift Work</SelectItem>
+            <SelectItem value="homemaker">Homemaker / Household work</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -2288,16 +2313,38 @@ const DietaryStep = ({
   setDietaryPreferencesList,
   foodPreferences,
   setFoodPreferences,
+  healthProfile,
+  setHealthProfile,
 }: {
   dietaryPreferencesList: string[];
   setDietaryPreferencesList: React.Dispatch<React.SetStateAction<string[]>>;
   foodPreferences: {likes?: string[], dislikes?: string[], favorite_foods?: string[], excluded_ingredients?: string[]};
   setFoodPreferences: React.Dispatch<React.SetStateAction<any>>;
+  healthProfile: HealthProfile;
+  setHealthProfile: React.Dispatch<React.SetStateAction<HealthProfile>>;
 }) => {
   const preferenceOptions = ["Veg", "Vegan", "Egg", "Dairy", "Jain", "Gluten-free", "Lactose-free"];
 
   return (
     <div className="grid gap-6">
+      <div className="space-y-2">
+        <Label htmlFor="diet_type">Diet Type *</Label>
+        <Select
+          value={healthProfile.diet_type}
+          onValueChange={(value) => setHealthProfile({ ...healthProfile, diet_type: value })}
+        >
+          <SelectTrigger id="diet_type">
+            <SelectValue placeholder="Select diet type" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="veg">Vegetarian</SelectItem>
+            <SelectItem value="non_veg">Non-Vegetarian</SelectItem>
+            <SelectItem value="vegan">Vegan</SelectItem>
+            <SelectItem value="eggetarian">Eggetarian</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       <div className="space-y-2">
         <Label>Food Preferences</Label>
         <div className="flex flex-wrap gap-2">

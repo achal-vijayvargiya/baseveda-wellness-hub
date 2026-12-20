@@ -3,16 +3,21 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { UserPlus, TrendingUp, Calendar, Activity, Loader2 } from "lucide-react";
-import { platformClientApi, platformAuthApi, PlatformClientResponse } from "@/lib/platform-api";
+import { platformClientApi, platformAuthApi, PlatformClientResponse, PlatformUserResponse } from "@/lib/platform-api";
 import { toast } from "sonner";
+import { BrandLogo } from "@/components/BrandLogo";
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const [clients, setClients] = useState<PlatformClientResponse[]>([]);
+  const [doctor, setDoctor] = useState<PlatformUserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     fetchClients();
+    platformAuthApi.getCurrentUser()
+      .then(setDoctor)
+      .catch(() => setDoctor(null));
   }, []);
 
   const fetchClients = async () => {
@@ -63,7 +68,10 @@ const Dashboard = () => {
       <header className="border-b border-border/50 bg-card/50 backdrop-blur-sm sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
           <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-bold text-primary">Aahaar</h1>
+            <div className="flex items-center gap-3">
+              <BrandLogo variant="mark" className="h-11 w-11" />
+              <span className="text-xl font-semibold tracking-[0.18em] text-primary">AAHAAR</span>
+            </div>
             <Button
               variant="outline"
               size="sm"
@@ -82,12 +90,17 @@ const Dashboard = () => {
           <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
             <Avatar className="w-24 h-24 border-4 border-primary/20">
               <AvatarFallback className="bg-primary text-primary-foreground text-2xl">
-                DR
+                {(doctor?.full_name || doctor?.username || "DR")
+                  .split(" ")
+                  .map((part) => part[0])
+                  .join("")
+                  .slice(0, 2)
+                  .toUpperCase()}
               </AvatarFallback>
             </Avatar>
 
             <div className="flex-1 space-y-2">
-              <h2 className="text-3xl font-semibold">Dr. Rajesh Kumar</h2>
+              <h2 className="text-3xl font-semibold">{doctor?.full_name || doctor?.username || "Doctor"}</h2>
               <p className="text-muted-foreground">
                 Certified Clinical Nutritionist & Wellness Consultant
               </p>

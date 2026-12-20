@@ -287,7 +287,7 @@ const chatResponse = await dietPlanApi.chatWithAgent(
 
 3. **Start Frontend:**
    ```bash
-   cd baseveda-wellness-hub
+   cd aahaar-wellness-hub
    npm run dev
    ```
 

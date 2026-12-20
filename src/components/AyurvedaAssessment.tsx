@@ -192,7 +192,7 @@ export const AyurvedaAssessment: React.FC<AyurvedaAssessmentProps> = ({
           type="button"
           onClick={() => setCurrentSectionIndex((prev) => Math.max(0, prev - 1))}
           disabled={currentSectionIndex === 0}
-          className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-4 py-2 text-sm font-medium text-foreground bg-card border border-border rounded-md hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Previous Section
         </button>
@@ -208,7 +208,7 @@ export const AyurvedaAssessment: React.FC<AyurvedaAssessmentProps> = ({
                   ? "bg-primary"
                   : sections[index].questions.some((q) => isQuestionAnswered(q.id))
                   ? "bg-primary/50"
-                  : "bg-gray-300"
+                  : "bg-muted"
               }`}
               title={sections[index].section_title}
             />
@@ -219,7 +219,7 @@ export const AyurvedaAssessment: React.FC<AyurvedaAssessmentProps> = ({
           type="button"
           onClick={() => setCurrentSectionIndex((prev) => Math.min(sections.length - 1, prev + 1))}
           disabled={currentSectionIndex === sections.length - 1}
-          className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-4 py-2 text-sm font-medium text-foreground bg-card border border-border rounded-md hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
         >
           Next Section
         </button>

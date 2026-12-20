@@ -17,7 +17,6 @@ import {
   Eye,
   Download,
   Trash2,
-  Bot,
   Activity,
   CheckCircle2,
 } from "lucide-react";
@@ -34,11 +33,6 @@ import {
   type PlatformPlanGenerateRequest,
 } from "@/lib/platform-api";
 import { toast } from "sonner";
-import {
-  Sheet,
-  SheetContent,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 import {
   Dialog,
   DialogContent,
@@ -63,6 +57,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
+const WORK_NATURE_LABELS: Record<string, string> = {
+  desk_job: "Desk Job",
+  field_work: "Field Work",
+  shift_work: "Shift Work",
+  homemaker: "Homemaker / Household work",
+};
+
+const formatWorkNature = (value?: string | null) => {
+  if (!value) return "";
+  return WORK_NATURE_LABELS[value] || value.replace(/_/g, " ");
+};
+
 const ClientDetails = () => {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -74,7 +80,6 @@ const ClientDetails = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [dietPlans, setDietPlans] = useState<PlatformPlanResponse[]>([]);
   const [isLoadingPlans, setIsLoadingPlans] = useState(false);
-  const [isChatOpen, setIsChatOpen] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [editFormData, setEditFormData] = useState<PlatformClientUpdate>({});
@@ -149,7 +154,8 @@ const ClientDetails = () => {
     try {
       setIsLoadingPlans(true);
       const plans = await platformPlanApi.getByClientId(clientId);
-      setDietPlans(plans || []);
+      const sorted = [...(plans || [])].sort((a, b) => (b.plan_version || 1) - (a.plan_version || 1));
+      setDietPlans(sorted);
     } catch (error: any) {
       console.log("No diet plans found for client or error:", error);
       setDietPlans([]);
@@ -166,24 +172,17 @@ const ClientDetails = () => {
   const handleDeletePlan = async (planId: string) => {
     if (!confirm("Are you sure you want to delete this diet plan?")) return;
     
-    // TODO: Platform API doesn't have delete method yet
-    // For now, show a message that this feature is coming soon
-    toast.info("Plan deletion feature is coming soon in the platform API");
-    
-    // Uncomment when platform API implements this:
-    // try {
-    //   toast.loading("Deleting diet plan...", { id: "delete-plan" });
-    //   await platformPlanApi.delete(planId);
-    //   toast.success("Diet plan deleted successfully", { id: "delete-plan" });
-    //   
-    //   // Refresh diet plans
-    //   if (id) {
-    //     await fetchDietPlans(id);
-    //   }
-    // } catch (error: any) {
-    //   console.error("Failed to delete diet plan:", error);
-    //   toast.error(error.message || "Failed to delete diet plan", { id: "delete-plan" });
-    // }
+    try {
+      toast.loading("Deleting diet plan...", { id: "delete-plan" });
+      await platformPlanApi.delete(planId);
+      toast.success("Diet plan deleted successfully", { id: "delete-plan" });
+      if (id) {
+        await fetchDietPlans(id);
+      }
+    } catch (error: any) {
+      console.error("Failed to delete diet plan:", error);
+      toast.error(error.message || "Failed to delete diet plan", { id: "delete-plan" });
+    }
   };
 
   const handleEditProfile = () => {
@@ -405,8 +404,24 @@ const ClientDetails = () => {
     if (intakeRawInput?.diet_type && !preferences.includes(intakeRawInput.diet_type)) {
       preferences.push(intakeRawInput.diet_type);
     }
+    const foodPreferences = intakeRawInput?.food_preferences || snapshot?.diet_data?.food_preferences;
+    if (foodPreferences?.likes?.length) {
+      preferences.push(`Likes: ${foodPreferences.likes.join(", ")}`);
+    }
+    if (foodPreferences?.dislikes?.length) {
+      preferences.push(`Dislikes: ${foodPreferences.dislikes.join(", ")}`);
+    }
     return preferences;
   };
+
+  const waistDisplay = (() => {
+    const raw = Number(intakeRawInput?.waist_circumference || snapshot?.clinical_data?.anthropometry?.waist_circumference);
+    if (!Number.isFinite(raw) || raw <= 0) return null;
+    if (raw >= 20 && raw <= 55) {
+      return { cm: Math.round(raw * 2.54 * 10) / 10, note: `Entered as ${raw}; shown in cm` };
+    }
+    return { cm: raw, note: "" };
+  })();
 
   const goalsList = extractGoals();
   const dietaryPreferencesList = extractDietaryPreferences();
@@ -638,7 +653,7 @@ const ClientDetails = () => {
               {latestAssessment && (
                 <div className="p-4 bg-primary/5 rounded-lg border border-primary/20">
                   <p className="text-sm text-muted-foreground">
-                    <strong>Assessment Found:</strong> Click "Open NCP Process" above to view and execute the NCP steps.
+                    <strong>Assessment {latestAssessment.assessment_status || "draft"}:</strong> Click "Open NCP Process" above to view and execute the NCP steps.
                   </p>
                 </div>
               )}
@@ -809,7 +824,7 @@ const ClientDetails = () => {
                   {(intakeRawInput?.lifestyle?.work_nature || snapshot?.lifestyle_data?.work_nature) && (
                     <div>
                       <span className="text-muted-foreground">Work Nature: </span>
-                      <span className="font-medium">{intakeRawInput?.lifestyle?.work_nature || snapshot?.lifestyle_data?.work_nature}</span>
+                      <span className="font-medium">{formatWorkNature(intakeRawInput?.lifestyle?.work_nature || snapshot?.lifestyle_data?.work_nature)}</span>
                     </div>
                   )}
                   {(intakeRawInput?.lifestyle?.daily_routine || snapshot?.lifestyle_data?.daily_routine || intakeRawInput?.sleep_cycle) && (
@@ -1169,7 +1184,7 @@ const ClientDetails = () => {
         )}
 
         {/* Dosha Quiz Section */}
-        {(intakeRawInput?.dosha_answers || snapshot?.ayurveda_data?.ayurveda_quiz?.dosha_scores) && (
+        {(intakeRawInput?.ayurveda_skipped || snapshot?.ayurveda_data?.skipped || intakeRawInput?.ayurveda_assessment || intakeRawInput?.dosha_answers || snapshot?.ayurveda_data?.ayurveda_quiz?.dosha_scores) && (
           <div className="wellness-card">
             <div className="flex items-center gap-3 mb-6">
               <div className="p-2 rounded-xl bg-primary/10">
@@ -1179,7 +1194,11 @@ const ClientDetails = () => {
             </div>
 
             <div className="p-6 rounded-2xl bg-gradient-to-br from-primary/5 to-accent/5 border border-border/50">
-              {snapshot?.ayurveda_data?.ayurveda_quiz?.dosha_scores ? (
+              {intakeRawInput?.ayurveda_skipped || snapshot?.ayurveda_data?.skipped ? (
+                <p className="text-sm text-muted-foreground">
+                  Dosha Quiz was skipped for this client. Ayurveda Advisory will be skipped in the NCP process unless quiz answers are added later.
+                </p>
+              ) : snapshot?.ayurveda_data?.ayurveda_quiz?.dosha_scores ? (
                 <div className="grid md:grid-cols-3 gap-4 text-sm">
                   <div className="p-4 rounded-xl bg-muted/50">
                     <p className="text-muted-foreground mb-1">Vata Score</p>
@@ -1200,10 +1219,13 @@ const ClientDetails = () => {
                     </p>
                   </div>
                 </div>
-              ) : intakeRawInput?.dosha_answers ? (
+              ) : intakeRawInput?.dosha_answers || intakeRawInput?.ayurveda_assessment ? (
                 <div className="text-sm text-muted-foreground">
                   <p>Dosha quiz completed. Scores will be calculated and displayed after assessment processing.</p>
-                  <p className="mt-2">Number of questions answered: {Object.keys(intakeRawInput.dosha_answers).length}</p>
+                  <p className="mt-2">
+                    Number of questions answered:{" "}
+                    {Object.keys(intakeRawInput.ayurveda_assessment || intakeRawInput.dosha_answers || {}).length}
+                  </p>
                 </div>
               ) : null}
             </div>
@@ -1286,13 +1308,12 @@ const ClientDetails = () => {
         )}
 
         {/* Waist Circumference */}
-        {(intakeRawInput?.waist_circumference || snapshot?.clinical_data?.anthropometry?.waist_circumference) && (
+        {waistDisplay && (
           <div className="wellness-card">
             <div className="p-4 rounded-xl bg-muted/50">
               <p className="text-sm text-muted-foreground mb-1">Waist Circumference</p>
-              <p className="font-semibold text-lg">
-                {intakeRawInput?.waist_circumference || snapshot?.clinical_data?.anthropometry?.waist_circumference} cm
-              </p>
+              <p className="font-semibold text-lg">{waistDisplay.cm} cm</p>
+              {waistDisplay.note && <p className="text-xs text-muted-foreground mt-1">{waistDisplay.note}</p>}
             </div>
           </div>
         )}
@@ -1315,7 +1336,9 @@ const ClientDetails = () => {
               {dietPlans.map((plan) => (
                 <div
                   key={plan.id}
-                  className="p-6 rounded-2xl bg-gradient-to-br from-primary/5 to-accent/5 border border-border/50 hover:border-primary/30 transition-all"
+                  className={`p-6 rounded-2xl bg-gradient-to-br from-primary/5 to-accent/5 border transition-all ${
+                    plan.status === "active" ? "border-primary/50" : "border-border/50 hover:border-primary/30"
+                  }`}
                 >
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex-1">
@@ -1378,27 +1401,6 @@ const ClientDetails = () => {
       </main>
 
 
-      {/* AI Chat Assistant - Floating Button */}
-      {client && (
-        <Sheet open={isChatOpen} onOpenChange={setIsChatOpen}>
-          <SheetTrigger asChild>
-            <Button
-              className="fixed bottom-6 right-6 h-14 w-14 rounded-full shadow-lg bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 z-50"
-              size="icon"
-            >
-              <Bot className="h-6 w-6" />
-            </Button>
-          </SheetTrigger>
-          <SheetContent side="right" className="w-full sm:max-w-[600px] p-0">
-            {/* TODO: Update DietPlanChatInterface to use Platform APIs */}
-            {/* <DietPlanChatInterface
-              clientId={id!}
-              clientName={getFullName()}
-              onClose={() => setIsChatOpen(false)}
-            /> */}
-          </SheetContent>
-        </Sheet>
-      )}
 
       {/* Edit Profile Dialog */}
       <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>

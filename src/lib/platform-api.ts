@@ -25,6 +25,13 @@ export interface PlatformLoginRequest {
   password: string;
 }
 
+export interface PlatformRegisterRequest {
+  full_name: string;
+  username: string;
+  email: string;
+  password: string;
+}
+
 export interface PlatformTokenResponse {
   access_token: string;
   token_type: string;
@@ -223,6 +230,8 @@ export interface PlatformNCPStatusResponse {
     recipe_generation: boolean;
   };
   current_step: string;
+  ayurveda_available?: boolean;
+  ayurveda_skipped?: boolean;
 }
 
 export interface PlatformPlanGenerateRequest {
@@ -304,6 +313,24 @@ export const platformAuthApi = {
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: "Login failed" }));
       throw new Error(error.detail || "Login failed");
+    }
+
+    const data = await response.json();
+    localStorage.setItem("auth_token", data.access_token);
+    return data;
+  },
+
+  register: async (payload: PlatformRegisterRequest): Promise<PlatformTokenResponse> => {
+    const response = await fetch(`${API_BASE_URL}/platform/auth/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: "Registration failed" }));
+      const detail = error.detail;
+      throw new Error(typeof detail === "string" ? detail : "Registration failed");
     }
 
     const data = await response.json();
@@ -674,6 +701,32 @@ export const platformPlanApi = {
 
   getActivePlan: async (clientId: string): Promise<PlatformPlanResponse | null> => {
     return fetchWithAuth(`/platform/plans/client/${clientId}/active`);
+  },
+
+  delete: async (planId: string): Promise<void> => {
+    await fetchWithAuth(`/platform/plans/${planId}`, { method: "DELETE" });
+  },
+
+  exportPdf: async (planId: string, allowPartial = false): Promise<Blob> => {
+    const token = localStorage.getItem("auth_token");
+    const response = await fetch(
+      `${API_BASE_URL}/platform/plans/${planId}/export?format=pdf&allow_partial=${allowPartial}`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+    );
+    if (response.status === 409) {
+      const body = await response.json().catch(() => ({}));
+      const detail = body.detail;
+      const message = typeof detail === "string" ? detail : detail?.message || "Some recipes need review before export";
+      const error = new Error(message) as Error & { status?: number; failures?: unknown };
+      error.status = 409;
+      error.failures = typeof detail === "object" ? detail?.failures : [];
+      throw error;
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({ detail: "Failed to export PDF" }));
+      throw new Error(typeof body.detail === "string" ? body.detail : "Failed to export PDF");
+    }
+    return response.blob();
   },
 };
 

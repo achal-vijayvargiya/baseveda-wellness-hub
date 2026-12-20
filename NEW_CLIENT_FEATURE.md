@@ -146,7 +146,7 @@ The backend automatically:
 - Authentication token stored in localStorage
 
 ### Environment Variables
-Create `.env` file in `baseveda-wellness-hub/`:
+Create `.env` file in `aahaar-wellness-hub/`:
 ```env
 VITE_API_URL=http://localhost:8000/api/v1
 ```

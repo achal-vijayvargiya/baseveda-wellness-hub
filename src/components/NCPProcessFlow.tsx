@@ -35,6 +35,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  Table as ResultTable,
+  TableBody as ResultTableBody,
+  TableCell as ResultTableCell,
+  TableHead as ResultTableHead,
+  TableHeader as ResultTableHeader,
+  TableRow as ResultTableRow,
+} from "@/components/ui/table";
+import { mapMealPlanToView } from "@/lib/mapSevenDayPlan";
+import { SevenDayMeals } from "@/components/SevenDayMeals";
+import {
   platformAssessmentApi,
   platformPlanApi,
   platformClientApi,
@@ -510,8 +520,43 @@ export const NCPProcessFlow = ({
     }
   };
 
-  const handleApproveFoodAllocation = async () => {
+  const buildMealApprovalMap = (approved: boolean): Record<string, Record<string, boolean>> => {
+    const days = stepResults.food_allocation?.meal_allocation?.days || {};
+    const next: Record<string, Record<string, boolean>> = {};
+    Object.values(days).forEach((dayData: any) => {
+      const dayNumber = `day_${dayData.day_number}`;
+      next[dayNumber] = {};
+      Object.keys(dayData.meals || {}).forEach((mealName) => {
+        next[dayNumber][mealName] = approved;
+      });
+    });
+    return next;
+  };
+
+  const getMealApprovalCounts = () => {
+    const days = stepResults.food_allocation?.meal_allocation?.days || {};
+    let total = 0;
+    let approved = 0;
+    Object.values(days).forEach((dayData: any) => {
+      const dayNumber = `day_${dayData.day_number}`;
+      Object.keys(dayData.meals || {}).forEach((mealName) => {
+        total += 1;
+        if (mealApprovals[dayNumber]?.[mealName]) {
+          approved += 1;
+        }
+      });
+    });
+    return { total, approved };
+  };
+
+  const handleApproveAllMeals = (checked: boolean) => {
+    setMealApprovals(buildMealApprovalMap(checked));
+  };
+
+  const handleApproveFoodAllocation = async (approvalsOverride?: Record<string, Record<string, boolean>>) => {
     if (!status) return;
+
+    const approvalsToSave = approvalsOverride || mealApprovals;
 
     try {
       setExecutingStep("food_allocation");
@@ -521,7 +566,7 @@ export const NCPProcessFlow = ({
 
       const result = await platformAssessmentApi.approveFoodAllocation(
         assessmentId,
-        mealApprovals
+        approvalsToSave
       );
 
       setStepResults((prev) => ({ ...prev, food_approval: result }));
@@ -590,6 +635,11 @@ export const NCPProcessFlow = ({
     }
   };
 
+  const isAyurvedaSkipped = (): boolean => {
+    if (!status) return false;
+    return Boolean(status.ayurveda_skipped) && !status.steps.ayurveda;
+  };
+
   const canExecuteStep = (stepId: string): boolean => {
     if (!status) return false;
 
@@ -599,11 +649,19 @@ export const NCPProcessFlow = ({
     // First two steps are always completed
     if (stepIndex < 2) return false;
 
+    if (stepId === "ayurveda") {
+      return status.steps.exchange_allocation === true && status.ayurveda_available === true;
+    }
+
+    if (stepId === "intervention") {
+      return status.steps.exchange_allocation === true && (status.steps.ayurveda === true || isAyurvedaSkipped());
+    }
+
     // Check if previous step is completed
     const previousStep = NCP_STEPS[stepIndex - 1];
     if (previousStep) {
       const prevStepId = previousStep.id;
-      return status.steps[prevStepId as keyof typeof status.steps] === true;
+      return isStepCompleted(prevStepId);
     }
 
     return false;
@@ -613,6 +671,9 @@ export const NCPProcessFlow = ({
     if (!status) return false;
     const step = NCP_STEPS.find((s) => s.id === stepId);
     if (step?.alwaysCompleted) return true;
+    if (stepId === "ayurveda" && isAyurvedaSkipped() && status.steps.exchange_allocation) {
+      return true;
+    }
     return status.steps[stepId as keyof typeof status.steps] === true;
   };
 
@@ -636,6 +697,40 @@ export const NCPProcessFlow = ({
     navigator.clipboard.writeText(text);
     toast.success("Copied to clipboard");
   };
+
+  const formatResultValue = (value: any): string => {
+    if (value === null || value === undefined || value === "") return "—";
+    if (typeof value === "boolean") return value ? "Yes" : "No";
+    if (Array.isArray(value)) {
+      return value.length > 0 ? value.map((item) => formatResultValue(item)).join(", ") : "—";
+    }
+    if (typeof value === "object") {
+      if ("recommendation" in value) return formatResultValue(value.recommendation);
+      return Object.entries(value)
+        .map(([key, nested]) => `${key.replace(/_/g, " ")}: ${formatResultValue(nested)}`)
+        .join("; ");
+    }
+    return String(value);
+  };
+
+  const renderKeyValueTable = (rows: Array<{ label: string; value: any }>) => (
+    <ResultTable>
+      <ResultTableHeader>
+        <ResultTableRow>
+          <ResultTableHead className="w-1/3">Field</ResultTableHead>
+          <ResultTableHead>Value</ResultTableHead>
+        </ResultTableRow>
+      </ResultTableHeader>
+      <ResultTableBody>
+        {rows.map((row) => (
+          <ResultTableRow key={row.label}>
+            <ResultTableCell className="font-medium capitalize">{row.label}</ResultTableCell>
+            <ResultTableCell>{formatResultValue(row.value)}</ResultTableCell>
+          </ResultTableRow>
+        ))}
+      </ResultTableBody>
+    </ResultTable>
+  );
 
   const exportResults = (stepId: string, data: any) => {
     const json = JSON.stringify(data, null, 2);
@@ -936,36 +1031,105 @@ export const NCPProcessFlow = ({
                 </div>
               )}
 
-              {stepId === "ayurveda" && (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    {(result as PlatformAyurvedaResponse).dosha_primary && (
-                      <Card className="p-4">
-                        <p className="text-sm text-muted-foreground mb-1">Primary Dosha</p>
-                        <p className="text-xl font-bold capitalize">{(result as PlatformAyurvedaResponse).dosha_primary}</p>
-                      </Card>
-                    )}
-                    {(result as PlatformAyurvedaResponse).dosha_secondary && (
-                      <Card className="p-4">
-                        <p className="text-sm text-muted-foreground mb-1">Secondary Dosha</p>
-                        <p className="text-xl font-bold capitalize">
-                          {(result as PlatformAyurvedaResponse).dosha_secondary}
-                        </p>
-                      </Card>
-                    )}
-                  </div>
-                  {(result as PlatformAyurvedaResponse).lifestyle_guidelines && (
+              {stepId === "ayurveda" && (() => {
+                const ayurvedaResult = result as PlatformAyurvedaResponse;
+                const notes = ayurvedaResult.vikriti_notes || {};
+                const prakriti = notes.prakriti || {};
+                const vikriti = notes.vikriti || {};
+                const guidelines = ayurvedaResult.lifestyle_guidelines || {};
+                const foodPreferences = Array.isArray(notes.food_preferences) ? notes.food_preferences : [];
+
+                return (
+                  <div className="space-y-4">
                     <div>
-                      <h4 className="font-semibold mb-2">Lifestyle Guidelines</h4>
+                      <h4 className="font-semibold mb-2">Dosha Summary</h4>
                       <Card className="p-3">
-                        <pre className="text-sm overflow-auto">
-                          {JSON.stringify((result as PlatformAyurvedaResponse).lifestyle_guidelines, null, 2)}
-                        </pre>
+                        {renderKeyValueTable([
+                          { label: "Primary dosha", value: ayurvedaResult.dosha_primary },
+                          { label: "Secondary dosha", value: ayurvedaResult.dosha_secondary },
+                          { label: "Agni", value: notes.agni },
+                          { label: "Ama", value: notes.ama },
+                        ])}
                       </Card>
                     </div>
-                  )}
-                </div>
-              )}
+
+                    {prakriti.scores && (
+                      <div>
+                        <h4 className="font-semibold mb-2">Prakriti Scores</h4>
+                        <Card className="p-3">
+                          {renderKeyValueTable(
+                            Object.entries(prakriti.scores).map(([dosha, score]) => ({
+                              label: dosha,
+                              value: score,
+                            }))
+                          )}
+                        </Card>
+                      </div>
+                    )}
+
+                    {(vikriti.imbalanced_doshas || vikriti.severity || vikriti.scores) && (
+                      <div>
+                        <h4 className="font-semibold mb-2">Vikriti</h4>
+                        <Card className="p-3">
+                          {renderKeyValueTable([
+                            { label: "Imbalanced doshas", value: vikriti.imbalanced_doshas },
+                            { label: "Severity", value: vikriti.severity },
+                            { label: "Scores", value: vikriti.scores },
+                          ])}
+                        </Card>
+                      </div>
+                    )}
+
+                    {Object.keys(guidelines).length > 0 && (
+                      <div>
+                        <h4 className="font-semibold mb-2">Lifestyle Guidelines</h4>
+                        <Card className="p-3">
+                          <ResultTable>
+                            <ResultTableHeader>
+                              <ResultTableRow>
+                                <ResultTableHead>Guideline</ResultTableHead>
+                                <ResultTableHead>Recommendation</ResultTableHead>
+                              </ResultTableRow>
+                            </ResultTableHeader>
+                            <ResultTableBody>
+                              {Object.entries(guidelines).map(([key, value]) => (
+                                <ResultTableRow key={key}>
+                                  <ResultTableCell className="font-medium capitalize">{key.replace(/_/g, " ")}</ResultTableCell>
+                                  <ResultTableCell>{formatResultValue(value)}</ResultTableCell>
+                                </ResultTableRow>
+                              ))}
+                            </ResultTableBody>
+                          </ResultTable>
+                        </Card>
+                      </div>
+                    )}
+
+                    {foodPreferences.length > 0 && (
+                      <div>
+                        <h4 className="font-semibold mb-2">Food Preferences</h4>
+                        <Card className="p-3">
+                          <ResultTable>
+                            <ResultTableHeader>
+                              <ResultTableRow>
+                                <ResultTableHead>Food</ResultTableHead>
+                                <ResultTableHead>Preference</ResultTableHead>
+                              </ResultTableRow>
+                            </ResultTableHeader>
+                            <ResultTableBody>
+                              {foodPreferences.map((item: any, idx: number) => (
+                                <ResultTableRow key={`${item.food_id || item.food_name || idx}`}>
+                                  <ResultTableCell>{item.display_name || item.food_name || item.food_id || "—"}</ResultTableCell>
+                                  <ResultTableCell className="capitalize">{item.preference_type || item.preference || "—"}</ResultTableCell>
+                                </ResultTableRow>
+                              ))}
+                            </ResultTableBody>
+                          </ResultTable>
+                        </Card>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {stepId === "intervention" && (
                 <div className="space-y-4">
@@ -985,12 +1149,22 @@ export const NCPProcessFlow = ({
                   </div>
                   {(result as PlatformInterventionResponse).meal_plan && (
                     <div>
-                      <h4 className="font-semibold mb-2">Meal Plan</h4>
-                      <Card className="p-3">
-                        <pre className="text-sm overflow-auto max-h-96">
-                          {JSON.stringify((result as PlatformInterventionResponse).meal_plan, null, 2)}
-                        </pre>
-                      </Card>
+                      <h4 className="font-semibold mb-2">Category foods</h4>
+                      <div className="grid md:grid-cols-2 gap-3">
+                        {Object.entries(((result as PlatformInterventionResponse).meal_plan as any).category_wise_foods || {}).map(
+                          ([category, foods]) => (
+                            <Card key={category} className="p-3">
+                              <p className="font-medium capitalize mb-2">{category.replace(/_/g, " ")}</p>
+                              <p className="text-sm text-muted-foreground">
+                                {(Array.isArray(foods) ? foods : [])
+                                  .slice(0, 8)
+                                  .map((food: any) => food.display_name || food.food_id)
+                                  .join(", ") || "No foods"}
+                              </p>
+                            </Card>
+                          )
+                        )}
+                      </div>
                     </div>
                   )}
                   {(result as PlatformInterventionResponse).explanations && (
@@ -1048,11 +1222,14 @@ export const NCPProcessFlow = ({
                   {(result as PlatformFoodAllocationResponse).meal_allocation && (
                     <div>
                       <h4 className="font-semibold mb-2">Allocated Foods (Preview)</h4>
-                      <Card className="p-3">
-                        <pre className="text-sm overflow-auto max-h-96">
-                          {JSON.stringify((result as PlatformFoodAllocationResponse).meal_allocation, null, 2)}
-                        </pre>
-                      </Card>
+                      <SevenDayMeals
+                        view={{
+                          ...mapMealPlanToView({
+                            meal_allocation: (result as PlatformFoodAllocationResponse).meal_allocation,
+                          }),
+                          incomplete_reason: "Allocated foods for this plan. Recipes are generated after meal approval.",
+                        }}
+                      />
                     </div>
                   )}
                 </div>
@@ -1084,12 +1261,27 @@ export const NCPProcessFlow = ({
                   </div>
                   {(result as PlatformRecipeResponse).seven_day_plan && (
                     <div>
-                      <h4 className="font-semibold mb-2">7-Day Meal Plan with Recipes</h4>
-                      <Card className="p-3">
-                        <pre className="text-sm overflow-auto max-h-96">
-                          {JSON.stringify((result as PlatformRecipeResponse).seven_day_plan, null, 2)}
-                        </pre>
-                      </Card>
+                      <div className="flex items-center justify-between mb-2 gap-3">
+                        <h4 className="font-semibold">7-Day Meal Plan with Recipes</h4>
+                        {(result as PlatformRecipeResponse).plan_id && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              window.location.assign(
+                                `/diet-plan/${(result as PlatformRecipeResponse).plan_id}`
+                              )
+                            }
+                          >
+                            Open diet plan
+                          </Button>
+                        )}
+                      </div>
+                      <SevenDayMeals
+                        view={mapMealPlanToView({
+                          seven_day_plan: (result as PlatformRecipeResponse).seven_day_plan,
+                        })}
+                      />
                     </div>
                   )}
                 </div>
@@ -1126,11 +1318,7 @@ export const NCPProcessFlow = ({
                   {(result as PlatformPlanResponse).meal_plan && (
                     <div>
                       <h4 className="font-semibold mb-2">Meal Plan</h4>
-                      <Card className="p-3">
-                        <pre className="text-sm overflow-auto max-h-96">
-                          {JSON.stringify((result as PlatformPlanResponse).meal_plan, null, 2)}
-                        </pre>
-                      </Card>
+                      <SevenDayMeals view={mapMealPlanToView((result as PlatformPlanResponse).meal_plan)} />
                     </div>
                   )}
                   {(result as PlatformPlanResponse).explanations && (
@@ -1260,7 +1448,7 @@ export const NCPProcessFlow = ({
     );
   }
 
-  const completedSteps = Object.values(status.steps).filter(Boolean).length;
+  const completedSteps = NCP_STEPS.filter((step) => isStepCompleted(step.id)).length;
   const totalSteps = NCP_STEPS.length;
   const progressPercentage = (completedSteps / totalSteps) * 100;
 
@@ -1310,7 +1498,7 @@ export const NCPProcessFlow = ({
                 {isStepCompleted(currentStep.id) ? (
                   <Badge variant="default" className="gap-2">
                     <CheckCircle2 className="w-4 h-4" />
-                    Completed
+                    {currentStep.id === "ayurveda" && isAyurvedaSkipped() ? "Skipped" : "Completed"}
                   </Badge>
                 ) : isStepActive(currentStep.id) ? (
                   <Badge variant="secondary" className="gap-2">
@@ -1329,15 +1517,27 @@ export const NCPProcessFlow = ({
           <CardContent className="space-y-4">
             {isStepCompleted(currentStep.id) ? (
               <div className="space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  This step has been completed. Review the results below and approve to continue to the next step.
-                </p>
-                {renderStepResult(currentStep.id) || (
-                  <div className="p-4 bg-muted/50 rounded-lg text-center">
+                {currentStep.id === "ayurveda" && isAyurvedaSkipped() ? (
+                  <div className="p-4 bg-muted/50 rounded-lg space-y-2">
+                    <p className="text-sm font-medium">Ayurveda Advisory skipped</p>
                     <p className="text-sm text-muted-foreground">
-                      Results are being loaded. Please wait or refresh the page.
+                      Dosha Quiz data is not available for this client, so this step was skipped.
+                      Food Intervention can continue without Ayurveda preferences.
                     </p>
                   </div>
+                ) : (
+                  <>
+                    <p className="text-sm text-muted-foreground">
+                      This step has been completed. Review the results below and approve to continue to the next step.
+                    </p>
+                    {renderStepResult(currentStep.id) || (
+                      <div className="p-4 bg-muted/50 rounded-lg text-center">
+                        <p className="text-sm text-muted-foreground">
+                          Results are being loaded. Please wait or refresh the page.
+                        </p>
+                      </div>
+                    )}
+                  </>
                 )}
                 {currentStep.id === "food_allocation" && stepResults.food_allocation && (
                   <div className="pt-4 border-t">
@@ -2205,6 +2405,26 @@ export const NCPProcessFlow = ({
               Review and approve food selections for each meal. Only approved meals will have recipes generated.
             </DialogDescription>
           </DialogHeader>
+          {(() => {
+            const { total, approved } = getMealApprovalCounts();
+            const allApproved = total > 0 && approved === total;
+            const someApproved = approved > 0 && approved < total;
+            return (
+              <div className="flex items-center justify-between rounded-lg border bg-muted/40 px-4 py-3 mt-2">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    checked={allApproved ? true : someApproved ? "indeterminate" : false}
+                    onCheckedChange={(checked) => handleApproveAllMeals(checked === true)}
+                    disabled={total === 0 || executingStep === "food_allocation"}
+                  />
+                  <span className="text-sm font-medium">Approve all meals</span>
+                </div>
+                <span className="text-sm text-muted-foreground">
+                  {approved} of {total} approved
+                </span>
+              </div>
+            );
+          })()}
           <div className="space-y-6 mt-4">
             {(() => {
               const mealAllocation = stepResults.food_allocation?.meal_allocation;
@@ -2283,16 +2503,11 @@ export const NCPProcessFlow = ({
             })()}
           </div>
           
-          <div className="flex justify-between items-center pt-4 border-t">
+          <div className="sticky bottom-0 flex justify-between items-center gap-3 pt-4 border-t bg-background">
             <div className="text-sm text-muted-foreground">
-              {Object.values(mealApprovals).reduce(
-                (total, dayApprovals) =>
-                  total + Object.values(dayApprovals).filter((approved) => approved).length,
-                0
-              )}{" "}
-              meals approved
+              {getMealApprovalCounts().approved} meals approved
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button
                 variant="outline"
                 onClick={() => {
@@ -2302,7 +2517,19 @@ export const NCPProcessFlow = ({
                 Cancel
               </Button>
               <Button
-                onClick={handleApproveFoodAllocation}
+                variant="secondary"
+                onClick={() => {
+                  const allApprovedMap = buildMealApprovalMap(true);
+                  setMealApprovals(allApprovedMap);
+                  handleApproveFoodAllocation(allApprovedMap);
+                }}
+                disabled={executingStep === "food_allocation" || getMealApprovalCounts().total === 0}
+              >
+                <CheckCircle2 className="w-4 h-4 mr-2" />
+                Approve all & save
+              </Button>
+              <Button
+                onClick={() => handleApproveFoodAllocation()}
                 disabled={executingStep === "food_allocation"}
               >
                 {executingStep === "food_allocation" ? (

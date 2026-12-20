@@ -312,7 +312,7 @@ export const GenerateDietPlanAIDialog = ({
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <Sparkles className="h-5 w-5 text-purple-500" />
+            <Sparkles className="h-5 w-5 text-primary" />
             <DialogTitle>AI-Powered Diet Plan Generator</DialogTitle>
           </div>
           <DialogDescription>
@@ -365,7 +365,7 @@ export const GenerateDietPlanAIDialog = ({
                 rows={2}
               />
               {healthProfile?.goals && formData.custom_goals === healthProfile.goals && (
-                <p className="text-xs text-green-600">✓ Using goals from health profile</p>
+                <p className="text-xs text-primary">✓ Using goals from health profile</p>
               )}
             </div>
 
@@ -426,7 +426,7 @@ export const GenerateDietPlanAIDialog = ({
                 placeholder="e.g., peanuts, dairy, gluten"
               />
               {healthProfile?.allergies && formData.custom_allergies === healthProfile.allergies && (
-                <p className="text-xs text-green-600">✓ Using allergies from health profile</p>
+                <p className="text-xs text-primary">✓ Using allergies from health profile</p>
               )}
             </div>
 
@@ -452,8 +452,8 @@ export const GenerateDietPlanAIDialog = ({
           <div className="space-y-4 py-8">
             <div className="flex flex-col items-center justify-center space-y-4">
               <div className="relative">
-                <Loader2 className="h-12 w-12 animate-spin text-purple-500" />
-                <Bot className="h-6 w-6 absolute top-3 left-3 text-purple-600" />
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                <Bot className="h-6 w-6 absolute top-3 left-3 text-primary" />
               </div>
               <div className="text-center">
                 <h3 className="text-lg font-semibold">AI Agent Working...</h3>
@@ -463,7 +463,7 @@ export const GenerateDietPlanAIDialog = ({
               </div>
               <div className="w-full max-w-md space-y-2">
                 <div className="flex items-center gap-2 text-sm">
-                  <CheckCircle className="h-4 w-4 text-green-500" />
+                  <CheckCircle className="h-4 w-4 text-primary" />
                   <span>Analyzing health profile...</span>
                 </div>
                 <div className="flex items-center gap-2 text-sm">
@@ -651,8 +651,8 @@ export const GenerateDietPlanAIDialog = ({
           <div className="space-y-4 py-8">
             <div className="flex flex-col items-center justify-center space-y-4">
               <div className="relative">
-                <Loader2 className="h-12 w-12 animate-spin text-purple-500" />
-                <ChefHat className="h-6 w-6 absolute top-3 left-3 text-purple-600" />
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                <ChefHat className="h-6 w-6 absolute top-3 left-3 text-primary" />
               </div>
               <div className="text-center">
                 <h3 className="text-lg font-semibold">Generating Your Meal Plan...</h3>
@@ -667,9 +667,9 @@ export const GenerateDietPlanAIDialog = ({
         {/* Step: Complete */}
         {currentStep === "complete" && step2Response && (
           <div className="space-y-4 py-4">
-            <Alert className="bg-green-50 border-green-200">
-              <CheckCircle className="h-4 w-4 text-green-600" />
-              <AlertDescription className="text-green-800">
+            <Alert className="bg-primary/10 border-primary/20">
+              <CheckCircle className="h-4 w-4 text-primary" />
+              <AlertDescription className="text-foreground">
                 Diet plan generated successfully! The plan will be saved and you'll be redirected.
               </AlertDescription>
             </Alert>

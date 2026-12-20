@@ -29,7 +29,7 @@ import {
   type PlatformQuizQuestion,
   type QuestionnaireSection,
 } from "@/lib/platform-api";
-import { AyurvedaAssessment } from "@/components/AyurvedaAssessment";
+import { DoshaQuizStep } from "@/components/DoshaQuizStep";
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -123,6 +123,7 @@ function buildAssessmentSnapshot(
   foodPreferences: {likes?: string[], dislikes?: string[], favorite_foods?: string[], excluded_ingredients?: string[]},
   dietaryPreferencesList: string[],
   ayurvedaAnswers: Record<string, string | string[]>,
+  skipDoshaQuiz: boolean,
   lifestyleExtended: {work_nature?: string, daily_routine?: string, exercise_routine?: {type?: string, frequency?: string, intensity?: string}, water_intake?: number, substance_use?: {smoking?: boolean, alcohol?: boolean, other?: string}, screen_time?: number, social_eating?: string},
   menstruationCycle?: {cycle_length?: number, period_length?: number, last_period?: string, irregularities?: string[]} | null,
   goalsExtended?: {primary_goal?: string, secondary_goals?: string[], timeframe?: string, motivation_level?: string, past_attempts?: string, readiness_to_change?: number},
@@ -214,9 +215,11 @@ function buildAssessmentSnapshot(
         excluded_ingredients: foodPreferences.excluded_ingredients,
       },
     },
-    ayurveda_data: Object.keys(ayurvedaAnswers).length > 0 ? {
-      ayurveda_assessment: ayurvedaAnswers,
-    } : undefined,
+    ayurveda_data: skipDoshaQuiz
+      ? { skipped: true }
+      : Object.keys(ayurvedaAnswers).length > 0
+        ? { ayurveda_assessment: ayurvedaAnswers }
+        : undefined,
     lifestyle_data: {
       work_nature: lifestyleExtended.work_nature,
       daily_routine: lifestyleExtended.daily_routine,
@@ -305,6 +308,7 @@ const EditClient = () => {
 
   const [ayurvedaAnswers, setAyurvedaAnswers] = useState<Record<string, string | string[]>>({});
   const [ayurvedaSections, setAyurvedaSections] = useState<QuestionnaireSection[]>([]);
+  const [skipDoshaQuiz, setSkipDoshaQuiz] = useState(false);
 
   // Load existing client data
   useEffect(() => {
@@ -385,8 +389,13 @@ const EditClient = () => {
         setStructuredAllergies(rawInput.structured_allergies || []);
         setDietaryPreferencesList(rawInput.dietary_preferences || []);
         // Load Ayurveda assessment answers (support both old and new format)
-        const ayurvedaData = rawInput.ayurveda_assessment || rawInput.dosha_answers || {};
+        const snapshotQuiz = snapshot?.ayurveda_data?.ayurveda_assessment || {};
+        const ayurvedaData = rawInput.ayurveda_assessment || rawInput.dosha_answers || snapshotQuiz || {};
         setAyurvedaAnswers(ayurvedaData);
+        const hasQuizAnswers = ayurvedaData && typeof ayurvedaData === "object" && Object.keys(ayurvedaData).length > 0;
+        setSkipDoshaQuiz(
+          Boolean(rawInput.ayurveda_skipped || snapshot?.ayurveda_data?.skipped) || !hasQuizAnswers
+        );
         
         // Load schedule and meal preferences from snapshot
         const clientContext = snapshot?.client_context || {};
@@ -491,6 +500,9 @@ const EditClient = () => {
         return true;
 
       case 6:
+        if (skipDoshaQuiz) {
+          return true;
+        }
         // Validate Ayurveda assessment - check if all questions in all sections are answered
         const allQuestionIds = ayurvedaSections.flatMap((section) => 
           section.questions.map((q) => q.id)
@@ -507,7 +519,7 @@ const EditClient = () => {
         if (missingAnswers.length > 0) {
           toast({
             title: "Validation Error",
-            description: `Please answer all Ayurveda assessment questions. ${missingAnswers.length} questions remaining.`,
+            description: `Please answer all Ayurveda assessment questions or skip the Dosha Quiz. ${missingAnswers.length} questions remaining.`,
             variant: "destructive",
           });
           return false;
@@ -619,7 +631,8 @@ const EditClient = () => {
         dietary_preferences: dietaryPreferencesList,
         food_preferences: foodPreferences,
         // Quiz answers
-        ayurveda_assessment: ayurvedaAnswers,
+        ayurveda_skipped: skipDoshaQuiz,
+        ayurveda_assessment: skipDoshaQuiz ? {} : ayurvedaAnswers,
       };
 
       // Step 2: Get or create intake
@@ -656,6 +669,7 @@ const EditClient = () => {
         foodPreferences,
         dietaryPreferencesList,
         ayurvedaAnswers,
+        skipDoshaQuiz,
         lifestyleExtended,
         menstruationCycle,
         goalsExtended,
@@ -706,14 +720,6 @@ const EditClient = () => {
   };
 
   const renderStepContent = () => {
-    if (loadingQuestions && currentStep === 6) {
-      return (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
-      );
-    }
-
     switch (currentStep) {
       case 1:
         return <BasicInfoStep clientData={clientData} setClientData={setClientData} waistCircumference={waistCircumference} setWaistCircumference={setWaistCircumference} healthProfile={healthProfile} setHealthProfile={setHealthProfile} />;
@@ -763,7 +769,17 @@ const EditClient = () => {
           setFoodPreferences={setFoodPreferences}
         />;
       case 6:
-        return <AyurvedaAssessment sections={ayurvedaSections} answers={ayurvedaAnswers} setAnswers={setAyurvedaAnswers} />;
+        return (
+          <DoshaQuizStep
+            sections={ayurvedaSections}
+            answers={ayurvedaAnswers}
+            setAnswers={setAyurvedaAnswers}
+            skipped={skipDoshaQuiz}
+            onSkip={() => setSkipDoshaQuiz(true)}
+            onResume={() => setSkipDoshaQuiz(false)}
+            loading={loadingQuestions}
+          />
+        );
       default:
         return null;
     }
@@ -2152,6 +2168,7 @@ const LifestyleStep = ({
             <SelectItem value="desk_job">Desk Job</SelectItem>
             <SelectItem value="field_work">Field Work</SelectItem>
             <SelectItem value="shift_work">Shift Work</SelectItem>
+            <SelectItem value="homemaker">Homemaker / Household work</SelectItem>
           </SelectContent>
         </Select>
       </div>

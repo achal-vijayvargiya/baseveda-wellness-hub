@@ -165,6 +165,9 @@ const NCPProcessPage = () => {
     if (!status) return false;
     const step = NCP_STEPS.find((s) => s.id === stepId);
     if (step?.alwaysCompleted) return true;
+    if (stepId === "ayurveda" && status.ayurveda_skipped && status.steps.exchange_allocation && !status.steps.ayurveda) {
+      return true;
+    }
     return status.steps[stepId as keyof typeof status.steps] === true;
   };
 
@@ -273,7 +276,7 @@ const NCPProcessPage = () => {
                         <div className="flex items-start gap-3">
                           <div className="mt-0.5">
                             {completed ? (
-                              <CheckCircle2 className="w-5 h-5 text-green-600" />
+                              <CheckCircle2 className="w-5 h-5 text-primary" />
                             ) : active ? (
                               <Circle className="w-5 h-5 text-primary fill-primary" />
                             ) : (
@@ -292,7 +295,9 @@ const NCPProcessPage = () => {
                             </p>
                             {completed && (
                               <Badge variant="secondary" className="mt-2 text-xs">
-                                Completed
+                                {step.id === "ayurveda" && status?.ayurveda_skipped && !status.steps.ayurveda
+                                  ? "Skipped"
+                                  : "Completed"}
                               </Badge>
                             )}
                             {active && !completed && (

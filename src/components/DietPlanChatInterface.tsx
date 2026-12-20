@@ -128,14 +128,14 @@ export function DietPlanChatInterface({
   return (
     <Card className={`flex flex-col ${containerHeight}`}>
       {/* Header */}
-      <div className="p-4 border-b flex justify-between items-center bg-gradient-to-r from-green-50 to-blue-50">
+      <div className="p-4 border-b flex justify-between items-center bg-gradient-to-r from-primary/10 to-accent/10">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-green-100 flex items-center justify-center">
-            <Bot className="w-6 h-6 text-green-600" />
+          <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+            <Bot className="w-6 h-6 text-primary" />
           </div>
           <div>
-            <h3 className="font-semibold text-gray-900">AI Diet Plan Assistant</h3>
-            <p className="text-xs text-gray-600">
+            <h3 className="font-semibold text-foreground">AI Diet Plan Assistant</h3>
+            <p className="text-xs text-muted-foreground">
               Creating plan for {clientName}
               {sessionId && ` • Session: ${sessionId.slice(0, 8)}...`}
             </p>
@@ -156,17 +156,17 @@ export function DietPlanChatInterface({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-muted/40">
         {messages.length === 0 && (
-          <div className="text-center text-gray-500 mt-8">
-            <MessageSquare className="w-12 h-12 mx-auto mb-2 text-gray-400" />
+          <div className="text-center text-muted-foreground mt-8">
+            <MessageSquare className="w-12 h-12 mx-auto mb-2 text-muted-foreground" />
             <p className="font-medium">Start a conversation!</p>
             <p className="text-sm mt-2">
               Try: "Generate a diet plan for this client"
             </p>
-            <div className="mt-4 text-xs bg-white p-4 rounded-lg shadow-sm max-w-md mx-auto text-left">
+            <div className="mt-4 text-xs bg-card p-4 rounded-lg shadow-sm max-w-md mx-auto text-left">
               <p className="font-semibold mb-2">Example commands:</p>
-              <ul className="space-y-1 text-gray-600">
+              <ul className="space-y-1 text-muted-foreground">
                 <li>• "Create a 7-day diet plan"</li>
                 <li>• "Remove all dairy products"</li>
                 <li>• "Add more high-protein foods"</li>
@@ -184,31 +184,31 @@ export function DietPlanChatInterface({
             }`}
           >
             {msg.role === 'assistant' && (
-              <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center flex-shrink-0">
-                <Bot className="w-5 h-5 text-green-600" />
+              <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <Bot className="w-5 h-5 text-primary" />
               </div>
             )}
 
             <div
               className={`max-w-[75%] p-3 rounded-lg shadow-sm ${
                 msg.role === 'user'
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-white text-gray-900 border border-gray-200'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-card text-foreground border border-border'
               }`}
             >
               <div className="whitespace-pre-wrap break-words text-sm">
                 {msg.content}
               </div>
               <div className={`text-xs mt-1 ${
-                msg.role === 'user' ? 'text-blue-100' : 'text-gray-500'
+                msg.role === 'user' ? 'text-primary-foreground/80' : 'text-muted-foreground'
               }`}>
                 {msg.timestamp.toLocaleTimeString()}
               </div>
             </div>
 
             {msg.role === 'user' && (
-              <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center flex-shrink-0">
-                <User className="w-5 h-5 text-blue-600" />
+              <div className="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center flex-shrink-0">
+                <User className="w-5 h-5 text-accent-foreground" />
               </div>
             )}
           </div>
@@ -216,11 +216,11 @@ export function DietPlanChatInterface({
 
         {isLoading && (
           <div className="flex gap-3 justify-start">
-            <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center">
-              <Bot className="w-5 h-5 text-green-600" />
+            <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+              <Bot className="w-5 h-5 text-primary" />
             </div>
-            <div className="bg-white p-3 rounded-lg border border-gray-200">
-              <Loader2 className="w-5 h-5 animate-spin text-gray-500" />
+            <div className="bg-card p-3 rounded-lg border border-border">
+              <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
             </div>
           </div>
         )}
@@ -229,7 +229,7 @@ export function DietPlanChatInterface({
       </div>
 
       {/* Input */}
-      <div className="p-4 border-t bg-white">
+      <div className="p-4 border-t bg-card">
         <div className="flex gap-2">
           <Input
             value={input}
@@ -242,7 +242,7 @@ export function DietPlanChatInterface({
           <Button
             onClick={sendMessage}
             disabled={isLoading || !input.trim()}
-            className="bg-green-600 hover:bg-green-700"
+            className="bg-primary hover:bg-primary/90"
           >
             {isLoading ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -251,7 +251,7 @@ export function DietPlanChatInterface({
             )}
           </Button>
         </div>
-        <p className="text-xs text-gray-500 mt-2">
+        <p className="text-xs text-muted-foreground mt-2">
           Press Enter to send, Shift+Enter for new line
         </p>
       </div>
